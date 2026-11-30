@@ -3,7 +3,8 @@
 -- ORM models in shared/grow8_common/models/ mirror this file exactly.
 --
 -- Runs automatically the first time MySQL starts with an empty data volume.
--- After editing: `make reset-db` (WIPES all local MySQL data).
+-- Existing volumes need the corresponding script in db/migrations; `make reset-db`
+-- is destructive and should only be used when intentionally clearing local data.
 --
 -- Conventions: INT UNSIGNED surrogate keys, DATETIME values stored in UTC,
 -- status values as ENUMs, derived values (verified hours, ratings, leaderboard
@@ -494,25 +495,21 @@ BEGIN
     END IF;
 END $$
 
--- I7 (R7, R8), decision 4: an application can be placed only on an open
--- opportunity, no later than its deadline, while its active applications
--- (pending + accepted) are below applicant_limit. Rejected and withdrawn
--- applications free their place.
--- The opportunity row is locked (FOR UPDATE) and the active applications are
--- counted with a locking read (FOR SHARE), so two people applying at the same
--- moment are serialized and cannot both take the last place.
+-- Applications may remain pending without consuming applicant_limit. The limit
+-- applies to accepted applications only. The opportunity is locked before the
+-- accepted count so concurrent creator decisions cannot overfill the limit.
 -- p_application_id is NULL on insert; on update it excludes the row itself.
--- p_check_window is FALSE when a decided application is re-activated: the
--- deadline and open status apply to applying, not to the creator's decision.
+-- p_check_window is FALSE when a creator accepts after the application window.
 DROP PROCEDURE IF EXISTS grow8_require_application_capacity $$
 CREATE PROCEDURE grow8_require_application_capacity(
     IN p_application_id INT UNSIGNED, IN p_opportunity_id INT UNSIGNED,
-    IN p_submitted_at DATETIME, IN p_check_window BOOLEAN)
+    IN p_submitted_at DATETIME, IN p_check_window BOOLEAN,
+    IN p_new_status VARCHAR(20))
 BEGIN
     DECLARE v_status VARCHAR(20);
     DECLARE v_deadline DATETIME;
     DECLARE v_limit SMALLINT UNSIGNED;
-    DECLARE v_active INT UNSIGNED;
+    DECLARE v_accepted INT UNSIGNED;
     DECLARE v_found BOOLEAN DEFAULT TRUE;
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_found = FALSE;
 
@@ -533,16 +530,18 @@ BEGIN
                 SET MESSAGE_TEXT = 'application_deadline_passed: submitted after the application deadline';
         END IF;
 
-        SELECT COUNT(*) INTO v_active
-          FROM application
-         WHERE opportunity_id = p_opportunity_id
-           AND status IN ('pending', 'accepted')
-           AND application_id <> COALESCE(p_application_id, 0)
-           FOR SHARE;
+        IF p_new_status = 'accepted' THEN
+            SELECT COUNT(*) INTO v_accepted
+              FROM application
+             WHERE opportunity_id = p_opportunity_id
+               AND status = 'accepted'
+               AND application_id <> COALESCE(p_application_id, 0)
+               FOR SHARE;
 
-        IF v_limit IS NOT NULL AND v_active >= v_limit THEN
-            SIGNAL SQLSTATE '45000'
-                SET MESSAGE_TEXT = 'applicant_limit_reached: opportunity has no places left';
+            IF v_limit IS NOT NULL AND v_accepted >= v_limit THEN
+                SIGNAL SQLSTATE '45000'
+                    SET MESSAGE_TEXT = 'applicant_limit_reached: opportunity has no accepted places left';
+            END IF;
         END IF;
     END IF;
 END $$
@@ -705,7 +704,7 @@ BEGIN
         NULL, NEW.status);
     IF NEW.status IN ('pending', 'accepted') THEN
         CALL grow8_require_application_capacity(
-            NULL, NEW.opportunity_id, NEW.submitted_at, TRUE);
+            NULL, NEW.opportunity_id, NEW.submitted_at, TRUE, NEW.status);
     END IF;
 END $$
 CREATE TRIGGER trg_application_bu BEFORE UPDATE ON application FOR EACH ROW
@@ -715,10 +714,14 @@ BEGIN
         OLD.submitted_at, NEW.submitted_at, OLD.status, NEW.status);
     CALL grow8_require_application_status_change_allowed(
         OLD.application_id, OLD.status, NEW.status);
-    -- re-activating a rejected or withdrawn application needs a free place again
-    IF OLD.status IN ('rejected', 'withdrawn') AND NEW.status IN ('pending', 'accepted') THEN
+    -- Reapplications must still be within the public application window.
+    IF OLD.status IN ('rejected', 'withdrawn') AND NEW.status = 'pending' THEN
         CALL grow8_require_application_capacity(
-            NEW.application_id, NEW.opportunity_id, NEW.submitted_at, FALSE);
+            NEW.application_id, NEW.opportunity_id, NEW.submitted_at, TRUE, NEW.status);
+    -- The applicant limit is checked when a pending application is accepted.
+    ELSEIF NEW.status = 'accepted' AND OLD.status <> 'accepted' THEN
+        CALL grow8_require_application_capacity(
+            NEW.application_id, NEW.opportunity_id, NEW.submitted_at, FALSE, NEW.status);
     END IF;
 END $$
 
