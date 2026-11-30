@@ -84,6 +84,7 @@ def list_public(
     query = OpportunityQuery(
         statuses=(OpportunityStatus.OPEN,),
         deadline_after=utcnow(),
+        hide_filled_by_accepted=True,
         **_filters(params),
     )
     return _page(session, query, params)

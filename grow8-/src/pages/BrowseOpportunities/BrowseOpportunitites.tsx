@@ -28,7 +28,7 @@ import { applyToOpportunity, getMyApplications } from "../../services/applicatio
 import { ApiError, API_BASE_URL } from "../../services/api";
 import ReportOpportunity from "../../components/ReportOpportunity/ReportOpportunity";
 import { getMyReports } from "../../services/reports";
-import { RESUME_MAX_BYTES } from "../../services/resume";
+import { getMyResume, RESUME_MAX_BYTES, type Resume } from "../../services/resume";
 
 import "./BrowseOpportunities.css";
 
@@ -125,6 +125,7 @@ export default function BrowseOpportunities() {
     achievements: "",
   });
   const [applicationResume, setApplicationResume] = useState<File | null>(null);
+  const [profileResume, setProfileResume] = useState<Resume | null>(null);
   const [showApplicationForm, setShowApplicationForm] = useState(false);
   const [applicationMessage, setApplicationMessage] = useState("");
   const [applicationError, setApplicationError] = useState("");
@@ -225,6 +226,24 @@ export default function BrowseOpportunities() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (userRole !== "contributor") {
+      setProfileResume(null);
+      return;
+    }
+    let active = true;
+    getMyResume()
+      .then((resume) => {
+        if (active) setProfileResume(resume);
+      })
+      .catch(() => {
+        if (active) setProfileResume(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userRole]);
 
   useEffect(() => {
     const requestedId = Number(searchParams.get("opportunity_id"));
@@ -338,6 +357,10 @@ export default function BrowseOpportunities() {
     }
 
     if (userRole !== "contributor") {
+      return;
+    }
+    if (!applicationResume && !profileResume) {
+      setApplicationError("A resume is required. Upload one here or add a resume to your profile.");
       return;
     }
 
@@ -1191,7 +1214,7 @@ export default function BrowseOpportunities() {
                         {motivation.length}/5000 characters
                       </div>
 
-                      <label htmlFor="application-resume">Resume (Optional PDF, up to 10 MB)</label>
+                      <label htmlFor="application-resume">Resume (Required PDF, up to 10 MB)</label>
                       <input
                         id="application-resume"
                         type="file"
@@ -1199,6 +1222,12 @@ export default function BrowseOpportunities() {
                         onChange={(event) => setApplicationResume(event.target.files?.[0] ?? null)}
                       />
                       {applicationResume && <p>{applicationResume.name}</p>}
+                      {!applicationResume && profileResume && (
+                        <p>Your profile resume will be attached: {profileResume.file_name}</p>
+                      )}
+                      {!applicationResume && !profileResume && (
+                        <p>Upload a resume here or add one to your profile before applying.</p>
+                      )}
 
                       {applicationError && (
                         <div

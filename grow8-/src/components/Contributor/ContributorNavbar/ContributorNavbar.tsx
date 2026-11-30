@@ -537,7 +537,19 @@ function ContributorNavbarActions() {
     void markAsRead(notification);
     setPopover(null);
 
-    if (notification.notification_type === "application_decided") {
+    if (
+      notification.notification_type === "feedback_approved" ||
+      notification.notification_type === "feedback_rejected"
+    ) {
+      navigate("/contributor/feedback");
+      return;
+    }
+
+    if (
+      notification.notification_type === "application_decided" ||
+      notification.notification_type === "work_verified" ||
+      notification.notification_type === "work_rejected"
+    ) {
       const applicationPath = "/contributor/applications";
       navigate(
         notification.opportunity_id !== null

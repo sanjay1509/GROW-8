@@ -178,6 +178,16 @@
   color: #1c7c45;
 }
 
+.capp-status.is-in_progress {
+  background: #eaf1ff;
+  color: #155ce8;
+}
+
+.capp-status.is-completed {
+  background: #e6f6ec;
+  color: #1c7c45;
+}
+
 .capp-status.is-rejected {
   background: #fdecec;
   color: #a12b2b;

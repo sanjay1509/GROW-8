@@ -11,8 +11,6 @@ from grow8_common.models import (
 from sqlalchemy import ColumnElement, Select, exists, func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-ACTIVE_STATUSES = (ApplicationStatus.PENDING, ApplicationStatus.ACCEPTED)
-
 _EAGER = (
     joinedload(Application.opportunity).joinedload(Opportunity.organization),
     joinedload(Application.contributor).options(
@@ -34,7 +32,11 @@ def get(session: Session, application_id: int) -> Application | None:
 
 def get_for_update(session: Session, application_id: int) -> Application | None:
     """Load and row-lock the application until the transaction ends."""
-    stmt = _by_id(application_id).with_for_update(of=Application)
+    stmt = (
+        _by_id(application_id)
+        .with_for_update(of=Application)
+        .execution_options(populate_existing=True)
+    )
     return session.scalars(stmt).unique().first()
 
 
@@ -46,20 +48,34 @@ def find(session: Session, contributor_id: int, opportunity_id: int) -> Applicat
     return session.scalars(stmt).first()
 
 
-def count_active(session: Session, opportunity_id: int) -> int:
-    """Pending + accepted applications: the ones that hold a place.
-
-    A locking read (FOR SHARE), so it sees the latest committed rows rather than the
-    transaction's snapshot; call it while holding the opportunity's row lock."""
+def count_accepted(session: Session, opportunity_id: int) -> int:
+    """Count accepted applications while the caller holds the opportunity row lock."""
     stmt = (
         select(func.count(Application.application_id))
         .where(
             Application.opportunity_id == opportunity_id,
-            Application.status.in_(ACTIVE_STATUSES),
+            Application.status == ApplicationStatus.ACCEPTED,
         )
         .with_for_update(read=True)
     )
     return session.scalar(stmt) or 0
+
+
+def pending_for_update(
+    session: Session, opportunity_id: int, except_application_id: int
+) -> list[Application]:
+    """Lock other pending applications in a stable order for auto-rejection."""
+    stmt = (
+        select(Application)
+        .where(
+            Application.opportunity_id == opportunity_id,
+            Application.status == ApplicationStatus.PENDING,
+            Application.application_id != except_application_id,
+        )
+        .order_by(Application.application_id)
+        .with_for_update(of=Application)
+    )
+    return list(session.scalars(stmt).all())
 
 
 def has_submission(session: Session, application_id: int) -> bool:

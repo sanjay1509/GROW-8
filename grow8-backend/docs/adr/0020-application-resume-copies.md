@@ -18,7 +18,7 @@ ADR 0008 let creators download the contributor's **current** profile resume thro
    The creator sees the resume as it was when the contributor applied, even if the profile resume changes later.
 2. **Downloads** (`GET /applications/{id}/resume`, applicant or owning creator) return the application's copy. Applications made before this change have no copy, so they fall back to the current profile resume, as in ADR 0008.
 3. **No orphan files** (ADR 0007's rule, now applied here):
-   - the copy is written before the row is committed. If the database refuses the row (for example, a race fills the last place) or the commit fails, the copy is deleted again;
+   - the copy is written before the row is committed. If the database rejects the row or the commit fails, the copy is deleted again;
    - re-applying after a withdrawal replaces the application's copy, and the old file is deleted after the commit;
    - an upload that fails partway leaves no partial file (`LocalFileStorage.save` writes to a temporary file and renames it).
 4. **Copies stay with the application.** Deleting or replacing the profile resume doesn't touch them, because they are part of the application record, which only the applicant and the owning creator can see. Removing them on account deletion is future work, together with account deletion itself.

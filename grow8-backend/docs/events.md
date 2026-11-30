@@ -72,8 +72,8 @@ Each consumer service owns one durable queue, declared on startup by `grow8_comm
 
 ### `APPLICATION_DECIDED` (v1)
 
-- **When:** the owning creator accepts or rejects a pending application (`POST /api/v1/applications/{id}/decision`). Each application is decided once, so this is sent at most once per application.
-- **Consumed by:** **contributor_service** → `app/handlers/application_decided.py`. It stores one `application_decided` notification for the applicant: `You were accepted: <title>` or `Application update: <title>`, linked to the opportunity. The decision is taken from the event, not re-read: it is final.
+- **When:** the owning creator accepts or rejects a pending application, or the API rejects remaining pending applications after the accepted limit is filled (`POST /api/v1/applications/{id}/decision`). Each application is decided once, so this is sent at most once per application.
+- **Consumed by:** **contributor_service** → `app/handlers/application_decided.py`. It stores one `application_decided` notification for the applicant: `You were accepted: <title>` or `Application rejected: <title>`, linked to the opportunity. The decision is taken from the event, not re-read: it is final.
 - **Payload:**
 
 | Field | Type | Notes |

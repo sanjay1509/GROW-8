@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -141,6 +141,8 @@ function formatDate(value: string): string {
 
 export default function CreateOpportunity() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editingDraftId = Number(searchParams.get("draft_id")) || null;
 
   const [form, setForm] = useState<OpportunityForm>(initialForm);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -157,6 +159,79 @@ export default function CreateOpportunity() {
   const [success, setSuccess] = useState("");
   // Set once the draft exists, so a retry after a failed publish reuses it.
   const [draftId, setDraftId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!editingDraftId) return;
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      setError("Please sign in as a creator before editing this draft.");
+      return;
+    }
+    let active = true;
+    setDraftId(editingDraftId);
+    setLoadingCategories(true);
+    fetch(`${API_BASE_URL}/opportunities/${editingDraftId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(async (response) => {
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(getErrorMessage(data));
+        return data as {
+          status?: string;
+          title?: string;
+          category?: string | { code?: string };
+          description?: string;
+          requirements?: string | null;
+          location?: string | null;
+          work_mode?: string;
+          start_date?: string | null;
+          end_date?: string | null;
+          application_deadline?: string | null;
+          expected_hours?: number | null;
+          applicant_limit?: number | null;
+          compensation_type?: string;
+          compensation_amount?: number | null;
+          compensation_currency?: string;
+          working_conditions?: string | null;
+          safety_information?: string | null;
+          accessibility_details?: string | null;
+          skills?: Array<string | { code: string }>;
+        };
+      })
+      .then((item) => {
+        if (!active) return;
+        if (String(item.status || "").toLowerCase() !== "draft") {
+          throw new Error("Only draft opportunities can be edited here.");
+        }
+        setForm({
+          title: item.title || "",
+          category_id: typeof item.category === "string" ? item.category : item.category?.code || "",
+          description: item.description || "",
+          requirements: item.requirements || "",
+          location: item.location || "",
+          work_mode: item.work_mode || "remote",
+          start_date: item.start_date?.slice(0, 10) || "",
+          end_date: item.end_date?.slice(0, 10) || "",
+          application_deadline: item.application_deadline?.slice(0, 10) || "",
+          expected_hours: item.expected_hours == null ? "" : String(item.expected_hours),
+          applicant_limit: item.applicant_limit == null ? "" : String(item.applicant_limit),
+          compensation_type: item.compensation_type || "unpaid",
+          compensation_amount: item.compensation_amount == null ? "" : String(item.compensation_amount),
+          compensation_currency: item.compensation_currency || "CAD",
+          working_conditions: item.working_conditions || "",
+          safety_information: item.safety_information || "",
+          accessibility_details: item.accessibility_details || "",
+        });
+        setSelectedSkills(Array.isArray(item.skills) ? item.skills.map((skill) => typeof skill === "string" ? skill : skill.code) : []);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : "Could not load this draft.");
+      })
+      .finally(() => {
+        if (active) setLoadingCategories(false);
+      });
+    return () => { active = false; };
+  }, [editingDraftId]);
 
   useEffect(() => {
     let active = true;
@@ -256,19 +331,23 @@ export default function CreateOpportunity() {
     setSuccess("");
   }
 
-  function validateForm(): boolean {
-    if (!form.title.trim()) {
-      setError("Please enter an opportunity title.");
-      return false;
+  function validateForm(focusMissingField = true): boolean {
+    const missing: Array<{ id: string; label: string }> = [];
+    if (!form.title.trim()) missing.push({ id: "title", label: "Opportunity title" });
+    if (!form.category_id) missing.push({ id: "category_id", label: "Category" });
+    if (!form.description.trim()) missing.push({ id: "description", label: "Description" });
+    if (form.compensation_type === "paid" && !form.compensation_amount.trim()) {
+      missing.push({ id: "compensation_amount", label: "Compensation amount" });
     }
 
-    if (!form.category_id) {
-      setError("Please select a category.");
-      return false;
-    }
-
-    if (!form.description.trim()) {
-      setError("Please enter an opportunity description.");
+    if (missing.length) {
+      const names = missing.map((field) => field.label).join(", ");
+      setError(`Complete the required field${missing.length > 1 ? "s" : ""}: ${names}.`);
+      if (focusMissingField) {
+        const firstMissing = document.getElementById(missing[0].id);
+        firstMissing?.focus({ preventScroll: true });
+        firstMissing?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return false;
     }
 
@@ -330,8 +409,8 @@ export default function CreateOpportunity() {
     setError("");
     setSuccess("");
 
-    if (!validateForm()) {
-      setShowReview(false);
+    if (!validateForm(!confirmPublish)) {
+      if (!confirmPublish) setShowReview(false);
       return;
     }
 
@@ -489,7 +568,7 @@ export default function CreateOpportunity() {
         <header className="co-header">
           <div>
             <span className="co-eyebrow">CREATOR WORKSPACE</span>
-            <h1>Create an Opportunity</h1>
+            <h1>{editingDraftId ? "Edit Opportunity Draft" : "Create an Opportunity"}</h1>
             <p>
               Share meaningful work and help contributors learn, contribute,
               and grow.
@@ -521,6 +600,7 @@ export default function CreateOpportunity() {
 
         <form
           className="co-form"
+          noValidate
           onSubmit={(event) => void handleSubmit(event, false)}
         >
           <section className="co-card">
@@ -1072,6 +1152,13 @@ export default function CreateOpportunity() {
               </p>
             </div>
 
+            {error && (
+              <div className="co-review-error" role="alert">
+                <strong>Unable to publish</strong>
+                <p>{error}</p>
+              </div>
+            )}
+
             <div className="co-review-actions">
               <button
                 type="button"
@@ -1087,18 +1174,7 @@ export default function CreateOpportunity() {
                 type="button"
                 className="co-button co-button-primary"
                 disabled={submitting}
-                onClick={(event) => {
-                  const formElement =
-                    event.currentTarget.closest(".co-review-modal")
-                      ?.parentElement
-                      ?.parentElement
-                      ?.querySelector<HTMLFormElement>(".co-form");
-
-                  if (formElement && !formElement.reportValidity()) {
-                    setShowReview(false);
-                    return;
-                  }
-
+                onClick={() => {
                   void handleSubmit(
                     {
                       preventDefault: () => {},

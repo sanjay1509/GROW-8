@@ -159,9 +159,19 @@
   color: #23834b;
 }
 
+.mo-status-in-progress {
+  background: #eaf1ff;
+  color: #155ce8;
+}
+
 .mo-status-draft {
   background: #fff3d9;
   color: #94630b;
+}
+
+.mo-status-expired {
+  background: #fff0f0;
+  color: #a83232;
 }
 
 .mo-status-completed {
@@ -453,6 +463,22 @@
   overflow-wrap: anywhere;
 }
 
+.mo-modal-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mo-modal-skills span {
+  padding: 6px 11px;
+  border: 1px solid #dce6ff;
+  border-radius: 999px;
+  background: #f1f5ff;
+  color: #405dba;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .mo-modal-report {
   margin-top: 10px;
   padding: 12px 14px;
@@ -507,11 +533,39 @@
 
 .mo-modal-footer {
   display: flex;
+  align-items: center;
+  gap: 10px;
   justify-content: flex-end;
   padding: 18px 28px;
   border-top: 1px solid #edf0f5;
   background: #fcfcfd;
   border-radius: 0 0 20px 20px;
+}
+
+.mo-draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  flex-wrap: wrap;
+}
+
+.mo-draft-action-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: 0.875rem;
+}
+
+.mo-draft-edit-button {
+  background: #fff;
+  color: #273c75;
+  box-shadow: inset 0 0 0 1px #273c75;
+}
+
+.mo-modal-close-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .mo-modal-close-button {
@@ -536,6 +590,21 @@ button.mo-view-link {
 }
 
 @media (max-width: 600px) {
+  .mo-modal-footer {
+    flex-wrap: wrap;
+    padding: 16px;
+  }
+
+  .mo-draft-actions {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .mo-draft-actions .mo-modal-close-button {
+    flex: 1;
+    padding-inline: 12px;
+  }
+
   .mo-modal-overlay {
     padding: 12px;
   }

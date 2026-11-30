@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
@@ -16,6 +16,7 @@ import {
   Ban,
 } from "lucide-react";
 import { useCreatorWorkspace } from "../../context/CreatorWorkspaceContext";
+import type { Application } from "../../services/applications";
 import {
   cancelOpportunity,
   closeOpportunity,
@@ -32,14 +33,29 @@ type Opportunity = {
   description: string;
   status: string;
   category?: { code: string; name: string };
+  organization?: {
+    name: string;
+    organization_type?: string;
+    city?: string | null;
+  };
+  skills?: { code: string; name: string }[];
+  requirements?: string | null;
   location?: string | null;
   work_mode?: string;
+  start_date?: string | null;
+  end_date?: string | null;
   expected_hours?: number | null;
   application_deadline?: string | null;
   created_at?: string | null;
   published_at?: string | null;
+  updated_at?: string | null;
   compensation_type?: string;
   compensation_amount?: number | null;
+  compensation_details?: string | null;
+  applicant_limit?: number | null;
+  working_conditions?: string | null;
+  safety_information?: string | null;
+  accessibility_details?: string | null;
 };
 
 // GET /opportunities/{id}/takedown: never says who reported or what they wrote (ADR 0016).
@@ -64,6 +80,27 @@ function statusLabel(status: string) {
   return status.replaceAll("_", " ").replace(/\b\w/g, (c) =>
     c.toUpperCase()
   );
+}
+
+function opportunityDisplayStatus(item: Opportunity, applications: Application[] = []) {
+  if (item.status.toLowerCase() !== "cancelled" && item.applicant_limit != null) {
+    const acceptedCount = applications.filter(
+      (application) =>
+        application.opportunity.opportunity_id === item.opportunity_id &&
+        application.status === "accepted"
+    ).length;
+    if (acceptedCount >= item.applicant_limit) return "in_progress";
+  }
+
+  if (
+    item.status.toLowerCase() === "open" &&
+    item.application_deadline &&
+    new Date(item.application_deadline).getTime() < Date.now()
+  ) {
+    return "expired";
+  }
+
+  return item.status.toLowerCase();
 }
 
 function getCompensation(item: Opportunity) {
@@ -91,6 +128,7 @@ function getCompensation(item: Opportunity) {
 }
 
 export default function MyOpportunities() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -100,10 +138,12 @@ export default function MyOpportunities() {
   const [selectedOpportunity, setSelectedOpportunity] =
     useState<Opportunity | null>(null);
   const [takedown, setTakedown] = useState<Takedown | null>(null);
+  const [draftActionError, setDraftActionError] = useState("");
+  const [publishingDraftId, setPublishingDraftId] = useState<number | null>(null);
 
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [changingId, setChangingId] = useState<number | null>(null);
-  const { refresh: refreshWorkspace } = useCreatorWorkspace();
+  const { apiApplications, refresh: refreshWorkspace } = useCreatorWorkspace();
 
   async function loadOpportunities() {
     setLoading(true);
@@ -165,6 +205,7 @@ export default function MyOpportunities() {
   // Close the details popup with Escape.
   useEffect(() => {
     if (!selectedOpportunity) return;
+    setDraftActionError("");
     setTakedown(null);
     if (selectedOpportunity.status.toLowerCase() === "cancelled") {
       const token = localStorage.getItem("access_token");
@@ -186,6 +227,34 @@ export default function MyOpportunities() {
       window.removeEventListener("keydown", handleEscape);
     };
   }, [selectedOpportunity]);
+
+  async function publishDraft(item: Opportunity) {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      setDraftActionError("Please sign in as a creator to publish this opportunity.");
+      return;
+    }
+    setPublishingDraftId(item.opportunity_id);
+    setDraftActionError("");
+    try {
+      const response = await fetch(`${API_BASE_URL}/opportunities/${item.opportunity_id}/publish`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const body = data && typeof data === "object" ? data as { detail?: unknown; message?: unknown; error?: { message?: unknown } } : {};
+        const message = typeof body.detail === "string" ? body.detail : typeof body.message === "string" ? body.message : typeof body.error?.message === "string" ? body.error.message : `Publishing failed (HTTP ${response.status}).`;
+        throw new Error(message);
+      }
+      setSelectedOpportunity(null);
+      await loadOpportunities();
+    } catch (err) {
+      setDraftActionError(err instanceof Error ? err.message : "Could not publish this draft.");
+    } finally {
+      setPublishingDraftId(null);
+    }
+  }
 
   async function deleteOpportunity(item: Opportunity) {
     const confirmed = window.confirm(
@@ -290,14 +359,29 @@ export default function MyOpportunities() {
         `${item.title} ${item.description} ${item.category?.name ?? ""}`
           .toLowerCase()
           .includes(search.toLowerCase());
+      const applications = apiApplications.filter(
+        (application) =>
+          application.opportunity.opportunity_id === item.opportunity_id
+      );
 
-      const matchesStatus =
-        status === "all" ||
-        item.status.toLowerCase() === status.toLowerCase();
+      const matchesStatus = (() => {
+        switch (status) {
+          case "all":
+            return true;
+          case "in_progress":
+            return opportunityDisplayStatus(item, apiApplications) === "in_progress";
+          case "completed":
+            return applications.some(
+              (application) => application.work_status === "completed"
+            );
+          default:
+            return opportunityDisplayStatus(item, apiApplications) === status.toLowerCase();
+        }
+      })();
 
       return matchesSearch && matchesStatus;
     });
-  }, [items, search, status]);
+  }, [apiApplications, items, search, status]);
 
   return (
     <section className="my-opportunities-page">
@@ -342,6 +426,8 @@ export default function MyOpportunities() {
           <option value="in_progress">In Progress</option>
           <option value="completed">Completed</option>
           <option value="closed">Closed</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="expired">Expired</option>
         </select>
 
         <button
@@ -412,22 +498,19 @@ export default function MyOpportunities() {
 
       {!loading && !error && filtered.length > 0 && (
         <div className="mo-grid">
-          {filtered.map((item) => (
-            <article
-              className="mo-card"
-              key={item.opportunity_id}
-            >
+          {filtered.map((item) => {
+            const displayStatus = opportunityDisplayStatus(item, apiApplications);
+            return (
+              <article className="mo-card" key={item.opportunity_id}>
               <div className="mo-card-top">
                 <span className="mo-card-icon">
                   <BriefcaseBusiness size={22} />
                 </span>
 
                 <span
-                  className={`mo-badge mo-status-${item.status
-                    .toLowerCase()
-                    .replaceAll("_", "-")}`}
+                  className={`mo-badge mo-status-${displayStatus.replaceAll("_", "-")}`}
                 >
-                  {statusLabel(item.status)}
+                  {statusLabel(displayStatus)}
                 </span>
               </div>
 
@@ -521,7 +604,8 @@ export default function MyOpportunities() {
                 </div>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -569,11 +653,9 @@ export default function MyOpportunities() {
                 </span>
 
                 <span
-                  className={`mo-badge mo-status-${selectedOpportunity.status
-                    .toLowerCase()
-                    .replaceAll("_", "-")}`}
+                  className={`mo-badge mo-status-${opportunityDisplayStatus(selectedOpportunity, apiApplications).replaceAll("_", "-")}`}
                 >
-                  {statusLabel(selectedOpportunity.status)}
+                  {statusLabel(opportunityDisplayStatus(selectedOpportunity, apiApplications))}
                 </span>
               </div>
 
@@ -583,6 +665,24 @@ export default function MyOpportunities() {
                   {selectedOpportunity.description ||
                     "No description provided."}
                 </p>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Requirements</h3>
+                <p>{selectedOpportunity.requirements || "No requirements provided."}</p>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Skills needed</h3>
+                {selectedOpportunity.skills?.length ? (
+                  <div className="mo-modal-skills">
+                    {selectedOpportunity.skills.map((skill) => (
+                      <span key={skill.code}>{skill.name}</span>
+                    ))}
+                  </div>
+                ) : (
+                  <p>No specific skills listed.</p>
+                )}
               </div>
 
               {takedown && (
@@ -603,14 +703,15 @@ export default function MyOpportunities() {
                   <MapPin size={18} />
                   <div>
                     <span>Location</span>
-                    <strong>
-                      {selectedOpportunity.location ||
-                        selectedOpportunity.work_mode?.replaceAll(
-                          "_",
-                          " "
-                        ) ||
-                        "Not specified"}
-                    </strong>
+                    <strong>{selectedOpportunity.location || "Not specified"}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <BriefcaseBusiness size={18} />
+                  <div>
+                    <span>Work mode</span>
+                    <strong>{selectedOpportunity.work_mode ? statusLabel(selectedOpportunity.work_mode) : "Not specified"}</strong>
                   </div>
                 </div>
 
@@ -629,13 +730,16 @@ export default function MyOpportunities() {
                 <div className="mo-modal-info">
                   <CalendarDays size={18} />
                   <div>
-                    <span>Published Date</span>
-                    <strong>
-                      {formatDate(
-                        selectedOpportunity.published_at ??
-                          selectedOpportunity.created_at
-                      )}
-                    </strong>
+                    <span>Start date</span>
+                    <strong>{formatDate(selectedOpportunity.start_date)}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <CalendarDays size={18} />
+                  <div>
+                    <span>End date</span>
+                    <strong>{formatDate(selectedOpportunity.end_date)}</strong>
                   </div>
                 </div>
 
@@ -655,15 +759,109 @@ export default function MyOpportunities() {
                   <BriefcaseBusiness size={18} />
                   <div>
                     <span>Compensation</span>
-                    <strong>
-                      {getCompensation(selectedOpportunity)}
-                    </strong>
+                    <strong>{getCompensation(selectedOpportunity)}</strong>
                   </div>
                 </div>
+
+                <div className="mo-modal-info">
+                  <BriefcaseBusiness size={18} />
+                  <div>
+                    <span>Applicant limit</span>
+                    <strong>{selectedOpportunity.applicant_limit ?? "No limit"}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <CalendarDays size={18} />
+                  <div>
+                    <span>Published date</span>
+                    <strong>{formatDate(selectedOpportunity.published_at)}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <CalendarDays size={18} />
+                  <div>
+                    <span>Created date</span>
+                    <strong>{formatDate(selectedOpportunity.created_at)}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <CalendarDays size={18} />
+                  <div>
+                    <span>Last updated</span>
+                    <strong>{formatDate(selectedOpportunity.updated_at)}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <BriefcaseBusiness size={18} />
+                  <div>
+                    <span>Organization</span>
+                    <strong>{selectedOpportunity.organization?.name || "Not specified"}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <BriefcaseBusiness size={18} />
+                  <div>
+                    <span>Organization type</span>
+                    <strong>{selectedOpportunity.organization?.organization_type ? statusLabel(selectedOpportunity.organization.organization_type) : "Not specified"}</strong>
+                  </div>
+                </div>
+
+                <div className="mo-modal-info">
+                  <MapPin size={18} />
+                  <div>
+                    <span>Organization city</span>
+                    <strong>{selectedOpportunity.organization?.city || "Not specified"}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Compensation details</h3>
+                <p>{selectedOpportunity.compensation_details || "No additional compensation details."}</p>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Working conditions</h3>
+                <p>{selectedOpportunity.working_conditions || "Not provided."}</p>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Safety information</h3>
+                <p>{selectedOpportunity.safety_information || "Not provided."}</p>
+              </div>
+
+              <div className="mo-modal-section">
+                <h3>Accessibility arrangements</h3>
+                <p>{selectedOpportunity.accessibility_details || "Not provided."}</p>
               </div>
             </div>
 
             <footer className="mo-modal-footer">
+              {selectedOpportunity.status.toLowerCase() === "draft" && (
+                <div className="mo-draft-actions">
+                  {draftActionError && <p className="mo-draft-action-error" role="alert">{draftActionError}</p>}
+                  <button
+                    type="button"
+                    className="mo-modal-close-button mo-draft-edit-button"
+                    onClick={() => navigate(`/creator/opportunities/create?draft_id=${selectedOpportunity.opportunity_id}`)}
+                  >
+                    Edit draft
+                  </button>
+                  <button
+                    type="button"
+                    className="mo-modal-close-button"
+                    onClick={() => void publishDraft(selectedOpportunity)}
+                    disabled={publishingDraftId === selectedOpportunity.opportunity_id}
+                  >
+                    {publishingDraftId === selectedOpportunity.opportunity_id ? "Publishing…" : "Publish draft"}
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 className="mo-modal-close-button"

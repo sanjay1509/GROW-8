@@ -38,13 +38,13 @@ ORDER BY o.application_deadline, o.opportunity_id;
 
 -- Q2: Which Contributors applied to each opportunity, and what are their
 --     application statuses?
--- Also shows how many places are taken (pending + accepted) out of the limit.
+-- Also shows how many accepted places are taken out of the limit.
 SELECT o.opportunity_id,
        o.title,
        ua.full_name              AS contributor,
        a.status,
        a.submitted_at,
-       SUM(a.status IN ('pending', 'accepted')) OVER (PARTITION BY o.opportunity_id)
+       SUM(a.status = 'accepted') OVER (PARTITION BY o.opportunity_id)
                                  AS places_taken,
        o.applicant_limit
 FROM application a

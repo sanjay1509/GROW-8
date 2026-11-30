@@ -14,19 +14,23 @@ ACTIVE = frozenset({ApplicationStatus.PENDING, ApplicationStatus.ACCEPTED})
 def apply_refusal(
     status: OpportunityStatus,
     deadline: datetime | None,
-    limit: int | None,
-    active_applications: int,
+    _limit: int | None,
+    _active_applications: int,
     now: datetime,
 ) -> str | None:
-    """Error code for why a new application can't be placed, or None if it can.
+    """Error code for why a new application can't be submitted, or None if it can.
 
-    Matches the trigger: only on an open opportunity, no later than its deadline,
-    while pending + accepted applications are below the applicant limit."""
+    Pending applications are not limited; applicant_limit caps accepted applicants."""
     if status != OpportunityStatus.OPEN:
         return "OPPORTUNITY_NOT_OPEN"
     if deadline is not None and now > deadline:
         return "APPLICATION_DEADLINE_PASSED"
-    if limit is not None and active_applications >= limit:
+    return None
+
+
+def accept_refusal(limit: int | None, accepted_applications: int) -> str | None:
+    """Error code when accepting would exceed an opportunity's applicant limit."""
+    if limit is not None and accepted_applications >= limit:
         return "APPLICANT_LIMIT_REACHED"
     return None
 

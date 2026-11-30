@@ -445,6 +445,20 @@
   line-height: 1.5;
 }
 
+.co-review-error {
+  margin: 14px 24px 0;
+  padding: 12px 15px;
+  border: 1px solid #f2caca;
+  border-radius: 10px;
+  background: #fff4f3;
+  color: #a33333;
+}
+
+.co-review-error p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
 .co-review-actions {
   display: flex;
   justify-content: flex-end;

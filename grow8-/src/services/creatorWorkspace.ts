@@ -26,6 +26,7 @@ export interface CreatorOpportunity {
   work_mode?: string | null;
   expected_hours?: number | string | null;
   application_deadline?: string | null;
+  applicant_limit?: number | null;
   compensation_type?: string | null;
   compensation_amount?: number | string | null;
   organization?: { organization_id: number; name: string; city?: string | null } | null;
@@ -152,12 +153,22 @@ export function toDashboardOpportunity(
   item: CreatorOpportunity,
   applications: Application[]
 ): DashboardOpportunity {
+  const opportunityApplications = applications.filter(
+    (application) => application.opportunity.opportunity_id === item.opportunity_id
+  );
+  const acceptedCount = opportunityApplications.filter(
+    (application) => application.status === "accepted"
+  ).length;
+  const opportunityStatus: OpportunityStatus = item.status !== "cancelled" && item.applicant_limit != null && acceptedCount >= item.applicant_limit
+    ? "In Progress"
+    : OPPORTUNITY_STATUS[item.status];
+
   return {
     id: item.opportunity_id,
     title: item.title,
     description: item.description,
-    applications: applications.filter((a) => a.opportunity.opportunity_id === item.opportunity_id).length,
-    status: OPPORTUNITY_STATUS[item.status],
+    applications: opportunityApplications.length,
+    status: opportunityStatus,
     category: item.category?.code === "community" ? "community" : "digital",
     location: item.location || item.work_mode?.replaceAll("_", " ") || "Not specified",
     deadline: item.application_deadline ? item.application_deadline.slice(0, 10) : "",

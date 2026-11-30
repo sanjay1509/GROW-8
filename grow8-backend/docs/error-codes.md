@@ -56,7 +56,7 @@ Clients should branch on `code`, never on `message` (messages are for people and
 | 404 | `APPLICATION_NOT_FOUND` | `/applications/{id}…` | Missing, or not yours (only the applicant and the owning creator can see it). |
 | 409 | `OPPORTUNITY_NOT_OPEN` | `POST /opportunities/{id}/applications` | The opportunity is closed or cancelled. |
 | 409 | `APPLICATION_DEADLINE_PASSED` | `POST /opportunities/{id}/applications` | The application deadline has passed. |
-| 409 | `APPLICANT_LIMIT_REACHED` | `POST /opportunities/{id}/applications` | Pending + accepted applications already fill `applicant_limit`. A place frees up if one is rejected or withdrawn. |
+| 409 | `APPLICANT_LIMIT_REACHED` | `POST /applications/{id}/decision` | The opportunity already has its maximum number of accepted applicants. Pending applicants do not use a place. |
 | 409 | `APPLICATION_DUPLICATE` | `POST /opportunities/{id}/applications` | You already applied (in any status, including withdrawn); `details.application_id` points to it when known. |
 | 409 | `CONTRIBUTOR_PROFILE_REQUIRED` | `POST /opportunities/{id}/applications`, `PUT /contributors/me/resume` | The contributor account has no profile row yet. The message is "Save your profile first": the first `PATCH /contributors/me/profile` or `PUT /contributors/me/skills` creates it ([ADR 0017](adr/0017-contributor-profile.md)). |
 | 409 | `APPLICATION_NOT_PENDING` | `POST /applications/{id}/decision` | It was already decided or withdrawn; each application is decided once. |

@@ -11,10 +11,10 @@ SHELL := sh
 COMPOSE := docker compose
 SERVICES := creator_service contributor_service admin_service
 
-.PHONY: help env config build up down restart logs ps reset-db test test-services postman lint fmt mysql queries venv
+.PHONY: help env config build up down restart logs ps reset-db migrate-applicant-limit test test-services postman lint fmt mysql queries venv
 
 help:
-	@echo "env | config | build | up | down | restart | logs | ps | reset-db | test | test-services | postman | lint | fmt | mysql | queries | venv"
+	@echo "env | config | build | up | down | restart | logs | ps | reset-db | migrate-applicant-limit | test | test-services | postman | lint | fmt | mysql | queries | venv"
 
 env:
 	@test -f .env && echo ".env already exists" || (cp .env.example .env && echo "created .env from .env.example")
@@ -45,6 +45,10 @@ reset-db: env
 	$(COMPOSE) rm -sf mysql api
 	docker volume rm grow8_mysql_data grow8_file_storage || true
 	$(COMPOSE) up -d --build
+
+# Updates application capacity triggers without deleting the local database volume.
+migrate-applicant-limit: env
+	$(COMPOSE) exec -T mysql sh -c 'mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" "$$MYSQL_DATABASE"' < db/migrations/2026_11_29_accepted_applicant_limit.sql
 
 test:
 	$(COMPOSE) exec -T api pytest

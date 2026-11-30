@@ -30,14 +30,21 @@ export default function ApplicationTable({ applications, label }: Props) {
             (() => {
               const apiApplication = apiApplications.find((item) => item.application_id === application.id);
               const submission = approvedSubmissions.find((item) => item.application_id === application.id);
-              const workStatus = submission ? "Completed" : apiApplication?.work_status === "awaiting_verification" ? "Under review" : apiApplication?.work_status === "work_rejected" ? "Rejected" : "—";
+              const completed = apiApplication?.work_status === "completed";
+              const verifiedSubmission = submission?.status === "approved" ? submission : undefined;
+              const workStatus = completed ? "Completed" : apiApplication?.work_status === "awaiting_verification" ? "Under review" : apiApplication?.work_status === "work_rejected" ? "Rejected" : "—";
+              const applicationStatus = completed
+                ? "Completed"
+                : apiApplication?.status === "accepted"
+                  ? "In Progress"
+                  : application.status;
               return (
             <tr key={application.id}>
               <td>{application.name}</td>
               <td>{opportunities.find((opportunity) => opportunity.id === application.opportunityId)?.title}</td>
-              <td><Status>{submission ? "Completed" : application.status}</Status></td>
+              <td><Status>{applicationStatus}</Status></td>
               <td>{workStatus}</td>
-              <td>{submission?.verification?.verified_hours != null ? `${Number(submission.verification.verified_hours)} h` : "—"}</td>
+              <td>{verifiedSubmission?.verification?.verified_hours != null ? `${Number(verifiedSubmission.verification.verified_hours)} h` : "—"}</td>
               <td className="creator-date">{application.appliedDate}</td>
               <td>
                 <Link

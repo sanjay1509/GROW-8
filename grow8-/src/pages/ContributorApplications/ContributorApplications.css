@@ -230,6 +230,16 @@
   color: #23834b;
 }
 
+.ca-status-in_progress {
+  background: #eaf1ff;
+  color: #155ce8;
+}
+
+.ca-status-completed {
+  background: #e6f7ed;
+  color: #23834b;
+}
+
 .ca-status-rejected {
   background: #fff0f0;
   color: #b83232;

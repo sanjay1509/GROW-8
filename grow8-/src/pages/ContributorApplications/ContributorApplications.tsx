@@ -346,7 +346,13 @@ export default function ContributorApplications() {
                 application.opportunity?.status?.toLowerCase();
 
               const notice = opportunityNotice(opportunityStatus);
-              const displayStatus = opportunityStatus === "cancelled" ? "closed" : application.status;
+              const displayStatus = application.work_status === "completed"
+                ? "completed"
+                : opportunityStatus === "cancelled"
+                  ? "closed"
+                  : application.status === "accepted"
+                    ? "in_progress"
+                    : application.status;
 
               const canWithdraw =
                 application.status === "pending" ||

@@ -14,7 +14,7 @@ _TEXT = {
         "The organization accepted your application. They will contact you about next steps.",
     ),
     "rejected": (
-        "Application update: {title}",
+        "Application rejected: {title}",
         "The organization did not select you this time. Keep exploring other opportunities.",
     ),
 }

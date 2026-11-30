@@ -344,11 +344,24 @@ function CreatorNavbarActions() {
 
     closePopover();
 
+    if (
+      notification.notification_type === "feedback_approved" ||
+      notification.notification_type === "feedback_rejected"
+    ) {
+      navigate("/creator/feedback");
+      return;
+    }
+
     if (notification.opportunity_id) {
-      if (notification.notification_type === "application_submitted") {
-        navigate(`/creator/applications?opportunity=${notification.opportunity_id}`);
-      } else {
-        navigate(`/creator/opportunities`);
+      switch (notification.notification_type) {
+        case "application_submitted":
+          navigate(`/creator/applications?opportunity=${notification.opportunity_id}`);
+          break;
+        case "work_submitted":
+          navigate(`/creator/submissions?opportunity=${notification.opportunity_id}`);
+          break;
+        default:
+          navigate("/creator/opportunities");
       }
     }
   }

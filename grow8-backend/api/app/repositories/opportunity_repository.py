@@ -4,6 +4,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from grow8_common.models import (
+    Application,
+    ApplicationStatus,
     CompensationType,
     CreatorOrganization,
     Opportunity,
@@ -32,6 +34,7 @@ class OpportunityQuery:
     compensation_type: CompensationType | None = None
     min_hours: Decimal | None = None
     max_hours: Decimal | None = None
+    hide_filled_by_accepted: bool = False
 
 
 _O = Opportunity
@@ -88,6 +91,21 @@ def _conditions(query: OpportunityQuery) -> list[ColumnElement[bool]]:
         conds.append(Opportunity.expected_hours >= query.min_hours)
     if query.max_hours is not None:
         conds.append(Opportunity.expected_hours <= query.max_hours)
+    if query.hide_filled_by_accepted:
+        accepted_count = (
+            select(func.count(Application.application_id))
+            .where(
+                Application.opportunity_id == Opportunity.opportunity_id,
+                Application.status == ApplicationStatus.ACCEPTED,
+            )
+            .scalar_subquery()
+        )
+        conds.append(
+            or_(
+                Opportunity.applicant_limit.is_(None),
+                accepted_count < Opportunity.applicant_limit,
+            )
+        )
     return conds
 
 
@@ -118,7 +136,11 @@ def get(session: Session, opportunity_id: int) -> Opportunity | None:
 
 def get_for_update(session: Session, opportunity_id: int) -> Opportunity | None:
     """Load and row-lock the opportunity until the transaction ends."""
-    stmt = _by_id(opportunity_id).with_for_update(of=Opportunity)
+    stmt = (
+        _by_id(opportunity_id)
+        .with_for_update(of=Opportunity)
+        .execution_options(populate_existing=True)
+    )
     return session.scalars(stmt).unique().first()
 
 

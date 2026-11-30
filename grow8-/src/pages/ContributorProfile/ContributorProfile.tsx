@@ -5,10 +5,12 @@ import {
   Download,
   FileText,
   Mail,
+  Pencil,
   Save,
   Trash2,
   Upload,
   UserRound,
+  X,
 } from "lucide-react";
 
 import {
@@ -63,7 +65,11 @@ function formatDate(value: string | null): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "—"
-    : date.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+    : date.toLocaleDateString("en-CA", {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
 }
 
 function initials(name: string): string {
@@ -87,6 +93,7 @@ export default function ContributorProfile() {
   const [profileNotice, setProfileNotice] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [savingProfile, setSavingProfile] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
 
   // ---------- skills ----------
 
@@ -129,6 +136,7 @@ export default function ContributorProfile() {
         if (!active) return;
         setProfile(data);
         setForm(toForm(data));
+        setEditingProfile(data.updated_at === null);
       })
       .catch((err) => {
         if (active) setProfileError(errorMessage(err, "Your profile could not be loaded."));
@@ -207,6 +215,7 @@ export default function ContributorProfile() {
       const saved = await updateMyProfile(body);
       setProfile(saved);
       setForm(toForm(saved));
+      setEditingProfile(false);
       localStorage.setItem("user_name", saved.full_name);
       // The navbars read the name when they render; tell them it changed.
       window.dispatchEvent(new Event("grow8:user-name-changed"));
@@ -289,22 +298,25 @@ export default function ContributorProfile() {
     return (
       <label className={`cp-field ${error ? "has-error" : ""}`}>
         <span>{label}</span>
-        <input
-          type="text"
-          value={form[field]}
-          placeholder={placeholder}
-          maxLength={LIMITS[field] + 50}
-          onChange={(event) => updateField(field, event.target.value)}
-          aria-invalid={Boolean(error)}
-          disabled={savingProfile}
-        />
+        <div className="cp-profile-input-wrap">
+          <UserRound size={17} aria-hidden="true" />
+          <input
+            type="text"
+            value={form[field]}
+            placeholder={placeholder}
+            maxLength={LIMITS[field] + 50}
+            onChange={(event) => updateField(field, event.target.value)}
+            aria-invalid={Boolean(error)}
+            disabled={!editingProfile || savingProfile}
+          />
+        </div>
         {error && <em className="cp-field-error">{error}</em>}
       </label>
     );
   }
 
   return (
-    <div className="cp-page">
+    <div className="cp-page cp-profile-page">
       <header className="cp-header">
         <span className="cp-eyebrow">CONTRIBUTOR WORKSPACE</span>
         <h1>{userName}</h1>
@@ -316,26 +328,47 @@ export default function ContributorProfile() {
           {initials(userName)}
         </span>
         <div className="cp-identity-info">
-          <strong>{userName}</strong>
-          <span>
+          <span className="cp-identity-role">
             <UserRound size={14} /> Contributor
           </span>
+          <h2>{userName}</h2>
           {profile?.email && (
-            <span>
+            <p>
               <Mail size={14} /> {profile.email}
-            </span>
+            </p>
           )}
         </div>
-        {profile?.updated_at && (
-          <p className="cp-muted cp-identity-note">Last updated {formatDate(profile.updated_at)}</p>
+        {!profileLoading && profile && !editingProfile && (
+          <button
+            className="cp-button cp-edit-profile"
+            type="button"
+            onClick={() => {
+              setForm(toForm(profile));
+              setFieldErrors({});
+              setProfileError("");
+              setProfileNotice("");
+              setEditingProfile(true);
+            }}
+          >
+            <Pencil size={15} /> Edit Profile
+          </button>
         )}
       </section>
 
       {/* ---------- Profile ---------- */}
-      <section className="cp-card" id="profile" aria-labelledby="cp-profile-title">
+      <section
+        className="cp-card cp-personal-card"
+        id="profile"
+        aria-labelledby="cp-profile-title"
+      >
         <div className="cp-card-heading">
-          <h2 id="cp-profile-title">Profile</h2>
-          <p>Organizations see this when you apply. Leave a field empty to clear it.</p>
+          <span className="cp-personal-icon">
+            <UserRound size={20} />
+          </span>
+          <div>
+            <h2 id="cp-profile-title">Personal information</h2>
+            <p>Organizations see this when you apply.</p>
+          </div>
         </div>
 
         {profileLoading && <p className="cp-muted">Loading...</p>}
@@ -347,11 +380,35 @@ export default function ContributorProfile() {
         )}
 
         {!profileLoading && profile && (
-          <form className="cp-form" onSubmit={(event) => void handleSaveProfile(event)} noValidate>
+          <form
+            className="cp-form"
+            onSubmit={(event) => void handleSaveProfile(event)}
+            noValidate
+          >
             <div className="cp-form-grid">
               {textField("full_name", "Full name", "Your name")}
-              {textField("headline", "Headline", "e.g. Software engineering student")}
-              {textField("institution", "School or institution", "e.g. University of Calgary")}
+              <label className="cp-field">
+                <span>Email address</span>
+                <div className="cp-profile-input-wrap is-readonly">
+                  <Mail size={17} aria-hidden="true" />
+                  <input
+                    type="email"
+                    value={profile.email}
+                    disabled
+                    readOnly
+                  />
+                </div>
+              </label>
+              {textField(
+                "headline",
+                "Headline",
+                "e.g. Software engineering student"
+              )}
+              {textField(
+                "institution",
+                "School or institution",
+                "e.g. University of Calgary"
+              )}
               {textField("city", "City", "e.g. Calgary")}
             </div>
 
@@ -363,7 +420,7 @@ export default function ContributorProfile() {
                 placeholder="What you're studying, what you'd like to learn, and what you're good at."
                 onChange={(event) => updateField("bio", event.target.value)}
                 aria-invalid={Boolean(fieldErrors.bio)}
-                disabled={savingProfile}
+                disabled={!editingProfile || savingProfile}
               />
               <small className={form.bio.length > LIMITS.bio ? "is-over" : ""}>
                 {form.bio.length} / {LIMITS.bio}
@@ -371,28 +428,50 @@ export default function ContributorProfile() {
               {fieldErrors.bio && <em className="cp-field-error">{fieldErrors.bio}</em>}
             </label>
 
-            <div className="cp-form-actions">
-              <button
-                type="submit"
-                className="cp-button is-primary"
-                disabled={savingProfile || (!hasChanges && !isNewProfile)}
-              >
-                <Save size={15} />
-                {savingProfile ? "Saving..." : isNewProfile ? "Create profile" : "Save changes"}
-              </button>
-              {hasChanges && !savingProfile && (
+            {editingProfile && (
+              <div className="cp-form-actions">
+                {profile.updated_at !== null && (
+                  <button
+                    type="button"
+                    className="cp-button"
+                    disabled={savingProfile}
+                    onClick={() => {
+                      setForm(toForm(profile));
+                      setFieldErrors({});
+                      setProfileError("");
+                      setProfileNotice("");
+                      setEditingProfile(false);
+                    }}
+                  >
+                    <X size={15} /> Cancel
+                  </button>
+                )}
                 <button
-                  type="button"
-                  className="cp-link-button"
-                  onClick={() => {
-                    setForm(toForm(profile));
-                    setFieldErrors({});
-                  }}
+                  type="submit"
+                  className="cp-button is-primary"
+                  disabled={savingProfile || (!hasChanges && !isNewProfile)}
                 >
-                  Discard changes
+                  <Save size={15} />
+                  {savingProfile
+                    ? "Saving..."
+                    : isNewProfile
+                      ? "Create profile"
+                      : "Save changes"}
                 </button>
-              )}
-            </div>
+                {hasChanges && !savingProfile && profile.updated_at !== null && (
+                  <button
+                    type="button"
+                    className="cp-link-button"
+                    onClick={() => {
+                      setForm(toForm(profile));
+                      setFieldErrors({});
+                    }}
+                  >
+                    Discard changes
+                  </button>
+                )}
+              </div>
+            )}
           </form>
         )}
 

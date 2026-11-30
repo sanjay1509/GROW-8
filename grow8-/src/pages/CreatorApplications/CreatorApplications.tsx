@@ -44,11 +44,16 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
 ];
 
-const STATUS_LABELS: Record<ApiApplicationStatus, string> = {
+const STATUS_LABELS: Record<
+  ApiApplicationStatus | "in_progress" | "completed",
+  string
+> = {
   pending: "Under review",
   accepted: "Accepted",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  in_progress: "In Progress",
+  completed: "Completed",
 };
 
 /**
@@ -226,6 +231,12 @@ export default function CreatorApplications() {
             const expanded = expandedId === application.application_id;
             const busy = busyId === application.application_id;
             const cancelled = opportunity.status === "cancelled";
+            const displayApplicationStatus =
+              application.work_status === "completed"
+                ? "completed"
+                : application.status === "accepted"
+                  ? "in_progress"
+                  : application.status;
             const canDecide = application.status === "pending" && !cancelled;
             const confirming = confirm?.id === application.application_id ? confirm.decision : null;
 
@@ -267,8 +278,8 @@ export default function CreatorApplications() {
                     <span className="capp-label">{formatDate(application.submitted_at)}</span>
                   </div>
 
-                  <span className={`capp-status is-${application.status}`}>
-                    {STATUS_LABELS[application.status]}
+                  <span className={`capp-status is-${displayApplicationStatus}`}>
+                    {STATUS_LABELS[displayApplicationStatus]}
                   </span>
                 </div>
 

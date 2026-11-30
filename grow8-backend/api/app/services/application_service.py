@@ -25,7 +25,12 @@ from grow8_common.models import (
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    UnprocessableError,
+)
 from app.core.time import utcnow
 from app.events.publisher import EventPublisher
 from app.repositories import (
@@ -51,7 +56,7 @@ logger = logging.getLogger(__name__)
 _MESSAGES = {
     "OPPORTUNITY_NOT_OPEN": "This opportunity is not open for applications",
     "APPLICATION_DEADLINE_PASSED": "The application deadline has passed",
-    "APPLICANT_LIMIT_REACHED": "This opportunity has no places left",
+    "APPLICANT_LIMIT_REACHED": "This opportunity has reached its accepted applicant limit",
 }
 
 # Trigger rule name (db/init/001_schema.sql) -> API error code.
@@ -128,8 +133,7 @@ def apply(
     resume_upload: BinaryIO | None = None,
     resume_file_name: str | None = None,
 ) -> ApplicationRead:
-    """Apply to an open opportunity. The opportunity row stays locked until commit,
-    so two people can't both take its last place."""
+    """Apply to an open opportunity. Pending applications do not use accepted places."""
     profile = user_repository.get_contributor_profile(session, contributor.user_id)
     if profile is None:
         raise ConflictError(
@@ -154,7 +158,7 @@ def apply(
                 opportunity.status,
                 opportunity.application_deadline,
                 opportunity.applicant_limit,
-                application_repository.count_active(session, opportunity_id),
+                0,
                 now,
             )
             if refusal:
@@ -195,7 +199,7 @@ def apply(
         opportunity.status,
         opportunity.application_deadline,
         opportunity.applicant_limit,
-        application_repository.count_active(session, opportunity_id),
+        0,
         now,
     )
     if refusal:
@@ -268,7 +272,7 @@ def _snapshot_resume(
     """Store the resume sent with the application, or a copy of the profile resume, and
     point the application at it (ADR 0020). Returns the new file's key, if any."""
     if storage is None:
-        return None
+        raise UnprocessableError("A resume is required to apply", code="APPLICATION_RESUME_REQUIRED")
     if resume_upload is not None:
         key, name, content_type, size = resume_service.store_application_resume(
             storage, resume_upload, resume_file_name
@@ -287,11 +291,10 @@ def _snapshot_resume(
         )
         source = None
     if resume is None or source is None:
-        application.resume_file_name = None
-        application.resume_content_type = None
-        application.resume_size_bytes = None
-        application.resume_storage_key = None
-        return None
+        raise UnprocessableError(
+            "A resume is required. Upload one or add a resume to your profile.",
+            code="APPLICATION_RESUME_REQUIRED",
+        )
     key = new_key("applicationresumes")
     try:
         storage.save(key, iter(lambda: source.read(64 * 1024), b""))
@@ -415,27 +418,58 @@ def decide(
 ) -> ApplicationRead:
     """Accept or reject a pending application to an opportunity you own. Each one is
     decided once; deciding is allowed after the deadline or once the opportunity closes,
-    but not once it is cancelled (ADR 0011)."""
+    but not once it is cancelled (ADR 0011). Accepting the final available place rejects
+    remaining pending applicants and notifies each one."""
+    existing = application_repository.get(session, application_id)
+    if existing is None or not _owns(existing.opportunity, creator):
+        raise _not_found()
+    opportunity = opportunity_repository.get_for_update(session, existing.opportunity_id)
+    if opportunity is None or not _owns(opportunity, creator):
+        raise _not_found()
     application = application_repository.get_for_update(session, application_id)
-    if application is None or not _owns(application.opportunity, creator):
+    if application is None or application.opportunity_id != opportunity.opportunity_id:
         raise _not_found()
     if not application_rules.can_decide(application.status):
         raise ConflictError(
             f"Only pending applications can be decided (this one is {application.status.value})",
             code="APPLICATION_NOT_PENDING",
         )
-    # Shared lock: a concurrent cancel waits for this decision, or this sees it.
-    if (
-        opportunity_repository.lock_status_for_share(session, application.opportunity_id)
-        == OpportunityStatus.CANCELLED
-    ):
+    if opportunity.status == OpportunityStatus.CANCELLED:
         raise ConflictError(
             "This opportunity was cancelled, so its applications can't be decided",
             code="OPPORTUNITY_CANCELLED",
         )
 
+    now = _now()
+    auto_rejected: list[Application] = []
+    accepted_count = 0
+    if decision == Decision.ACCEPTED:
+        accepted_count = application_repository.count_accepted(
+            session, opportunity.opportunity_id
+        )
+        refusal = application_rules.accept_refusal(
+            opportunity.applicant_limit, accepted_count
+        )
+        if refusal:
+            raise ConflictError(
+                "This opportunity has reached its accepted applicant limit",
+                code=refusal,
+            )
+
     application.status = ApplicationStatus(decision.value)
-    application.decided_at = _now()
+    application.decided_at = now
+    if (
+        decision == Decision.ACCEPTED
+        and opportunity.applicant_limit is not None
+        and accepted_count + 1 >= opportunity.applicant_limit
+    ):
+        auto_rejected = application_repository.pending_for_update(
+            session, opportunity.opportunity_id, application.application_id
+        )
+        for other in auto_rejected:
+            other.status = ApplicationStatus.REJECTED
+            other.decided_at = now
+
     _commit(session)
 
     publisher.publish(
@@ -449,6 +483,18 @@ def decide(
         EventType.APPLICATION_DECIDED,
         correlation_id,
     )
+    for other in auto_rejected:
+        publisher.publish(
+            ApplicationDecidedPayload(
+                application_id=other.application_id,
+                opportunity_id=opportunity.opportunity_id,
+                opportunity_title=opportunity.title,
+                contributor_id=other.contributor_id,
+                decision=ApplicationStatus.REJECTED.value,
+            ),
+            EventType.APPLICATION_DECIDED,
+            correlation_id,
+        )
     return ApplicationRead.from_model(application)
 
 

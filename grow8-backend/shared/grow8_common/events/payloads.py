@@ -39,7 +39,7 @@ class ApplicationSubmittedPayload(BaseModel):
 
 
 class ApplicationDecidedPayload(BaseModel):
-    """Sent when the owning creator accepts or rejects a pending application."""
+    """Sent for a creator decision or an automatic rejection at the accepted limit."""
 
     application_id: int
     opportunity_id: int
