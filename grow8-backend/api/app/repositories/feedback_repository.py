@@ -52,6 +52,21 @@ def for_application(session: Session, application_id: int) -> Sequence[Feedback]
     return session.scalars(stmt).unique().all()
 
 
+def approved_received_by_user(session: Session, user_id: int) -> Sequence[Feedback]:
+    """Feedback about a user that passed admin review; safe to show on a profile."""
+    stmt = (
+        select(Feedback)
+        .join(AdminReview, AdminReview.feedback_id == Feedback.feedback_id)
+        .options(*_EAGER)
+        .where(
+            Feedback.subject_user_id == user_id,
+            AdminReview.decision == ReviewDecision.APPROVED,
+        )
+        .order_by(Feedback.created_at.desc(), Feedback.feedback_id.desc())
+    )
+    return session.scalars(stmt).unique().all()
+
+
 def exists_for_author(session: Session, application_id: int, author_user_id: int) -> bool:
     stmt = select(Feedback.feedback_id).where(
         Feedback.application_id == application_id, Feedback.author_user_id == author_user_id

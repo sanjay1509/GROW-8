@@ -6,6 +6,8 @@ import {
   handleUnauthorized,
 } from "./api";
 import type { WorkStatus } from "./submissions";
+import type { ContributorProfile } from "./profile";
+import type { Experience } from "./experience";
 
 // --------------------------------------------------
 // Types
@@ -73,6 +75,20 @@ export interface ApplicationListResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface ApplicantProfileFeedback {
+  author_name: string;
+  opportunity_title: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface ApplicantProfileDetails {
+  profile: ContributorProfile;
+  experience: Experience;
+  feedback: ApplicantProfileFeedback[];
 }
 
 export interface ApplicationListOptions {
@@ -184,6 +200,15 @@ export async function getApplication(
 ): Promise<Application> {
   return apiRequest<Application>(
     `/applications/${applicationId}`
+  );
+}
+
+/** Creator view of the profile for an applicant to one of their opportunities. */
+export async function getApplicantProfile(
+  applicationId: number | string
+): Promise<ApplicantProfileDetails> {
+  return apiRequest<ApplicantProfileDetails>(
+    `/applications/${applicationId}/applicant-profile`
   );
 }
 

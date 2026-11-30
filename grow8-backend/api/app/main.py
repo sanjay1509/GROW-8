@@ -20,6 +20,7 @@ from app.routers import (
     creators,
     feedback,
     notifications,
+    organization_profiles,
     opportunities,
     reference,
     reports,
@@ -103,6 +104,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(reference.router, prefix=API_PREFIX)
     app.include_router(opportunities.router, prefix=API_PREFIX)
+    app.include_router(organization_profiles.router, prefix=API_PREFIX)
     app.include_router(applications.router, prefix=API_PREFIX)
     app.include_router(contributors.router, prefix=API_PREFIX)
     app.include_router(creators.router, prefix=API_PREFIX)

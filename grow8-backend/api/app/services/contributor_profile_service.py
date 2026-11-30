@@ -26,6 +26,12 @@ def get_mine(session: Session, contributor: UserAccount) -> ContributorProfileRe
     return _read(session, contributor, profile)
 
 
+def get_for_creator(session: Session, contributor: UserAccount) -> ContributorProfileRead:
+    """Profile view used after a creator opens an applicant's profile."""
+    profile = user_repository.get_contributor_profile(session, contributor.user_id)
+    return _read(session, contributor, profile)
+
+
 def update_mine(
     session: Session, contributor: UserAccount, data: ProfileUpdate
 ) -> ContributorProfileRead:

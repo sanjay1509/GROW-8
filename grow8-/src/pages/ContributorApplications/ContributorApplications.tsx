@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
+  Building2,
   BriefcaseBusiness,
   CalendarDays,
   ChevronLeft,
@@ -23,6 +24,7 @@ import {
 } from "../../services/applications";
 
 import { ApiError } from "../../services/api";
+import { getOrganizationProfile, type OrganizationProfile } from "../../services/organizations";
 import type { WorkStatus } from "../../services/submissions";
 import WorkSection from "./WorkSection";
 import "./ContributorApplications.css";
@@ -40,7 +42,12 @@ type ApplicationRow = {
     title?: string;
     status?: string;
     organization?: {
+      organization_id?: number;
       name?: string;
+      organization_type?: string;
+      description?: string | null;
+      website?: string | null;
+      city?: string | null;
     } | null;
     creator?: {
       organization_name?: string;
@@ -122,6 +129,10 @@ export default function ContributorApplications() {
   const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
   const [viewingApplication, setViewingApplication] = useState<ApplicationRow | null>(null);
   const [downloadingResumeId, setDownloadingResumeId] = useState<number | null>(null);
+  const [organizationProfile, setOrganizationProfile] = useState<OrganizationProfile | null>(null);
+  const [organizationProfileOpen, setOrganizationProfileOpen] = useState(false);
+  const [organizationProfileLoading, setOrganizationProfileLoading] = useState(false);
+  const [organizationProfileError, setOrganizationProfileError] = useState("");
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -239,6 +250,27 @@ export default function ContributorApplications() {
       setError(err instanceof Error ? err.message : "Unable to download this resume.");
     } finally {
       setDownloadingResumeId(null);
+    }
+  }
+
+  async function openOrganizationProfile(application: ApplicationRow) {
+    const organizationId = application.opportunity?.organization?.organization_id;
+    if (!organizationId) {
+      setOrganizationProfileError("Organization profile is unavailable for this opportunity.");
+      setOrganizationProfileOpen(true);
+      setOrganizationProfile(null);
+      return;
+    }
+    setOrganizationProfileOpen(true);
+    setOrganizationProfile(null);
+    setOrganizationProfileError("");
+    setOrganizationProfileLoading(true);
+    try {
+      setOrganizationProfile(await getOrganizationProfile(organizationId));
+    } catch (err) {
+      setOrganizationProfileError(err instanceof Error ? err.message : "Could not load the organization profile.");
+    } finally {
+      setOrganizationProfileLoading(false);
     }
   }
 
@@ -529,6 +561,76 @@ export default function ContributorApplications() {
                   <Download size={15} />
                   {downloadingResumeId === viewingApplication.application_id ? "Downloading..." : "Download resume"}
                 </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="ca-organization-profile-button"
+              onClick={() => void openOrganizationProfile(viewingApplication)}
+            >
+              <Building2 size={17} /> View organization profile
+            </button>
+          </section>
+        </div>
+      )}
+
+      {organizationProfileOpen && (
+        <div className="ca-org-profile-backdrop" onClick={() => setOrganizationProfileOpen(false)}>
+          <section
+            className="ca-org-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ca-org-profile-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="ca-org-profile-header">
+              <span className="ca-org-profile-icon"><Building2 size={25} /></span>
+              <div>
+                <span className="ca-eyebrow">ORGANIZATION PROFILE</span>
+                <h2 id="ca-org-profile-title">{organizationProfile?.organization.name || "Organization"}</h2>
+                {organizationProfile?.organization.organization_type && (
+                  <p>{organizationProfile.organization.organization_type.replaceAll("_", " ")}</p>
+                )}
+              </div>
+              <button type="button" className="ca-details-close" aria-label="Close organization profile" onClick={() => setOrganizationProfileOpen(false)}>
+                <X size={20} />
+              </button>
+            </header>
+
+            <div className="ca-org-profile-body">
+              {organizationProfileLoading && <p className="ca-org-profile-state"><RefreshCw size={18} /> Loading organization profile…</p>}
+              {organizationProfileError && <p className="ca-org-profile-error" role="alert">{organizationProfileError}</p>}
+              {organizationProfile && (
+                <>
+                  {organizationProfile.organization.description && <p className="ca-org-profile-description">{organizationProfile.organization.description}</p>}
+                  {(organizationProfile.organization.city || organizationProfile.organization.website) && (
+                    <div className="ca-org-profile-facts">
+                      {organizationProfile.organization.city && <span>{organizationProfile.organization.city}</span>}
+                      {organizationProfile.organization.website && <a href={organizationProfile.organization.website} target="_blank" rel="noreferrer">Organization website</a>}
+                    </div>
+                  )}
+                  <div className="ca-org-profile-stats">
+                    <article><strong>{organizationProfile.counts.total_opportunities}</strong><span>Total opportunities</span></article>
+                    <article><strong>{organizationProfile.counts.in_progress_opportunities}</strong><span>In progress</span></article>
+                    <article><strong>{organizationProfile.counts.reported_opportunities}</strong><span>Reported</span></article>
+                    <article><strong>{organizationProfile.counts.completed_opportunities}</strong><span>Completed</span></article>
+                  </div>
+                  <section className="ca-org-profile-feedback">
+                    <h3>Feedback received</h3>
+                    {organizationProfile.feedback.length ? (
+                      <ul>
+                        {organizationProfile.feedback.map((feedback) => (
+                          <li key={`${feedback.author_name}-${feedback.opportunity_title}-${feedback.created_at}`}>
+                            <div><strong>{feedback.opportunity_title}</strong><span>{"★".repeat(feedback.rating)}{"☆".repeat(5 - feedback.rating)}</span></div>
+                            <small>From {feedback.author_name} · {formatDate(feedback.created_at)}</small>
+                            {feedback.comment && <p>{feedback.comment}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="ca-org-profile-no-feedback">No approved feedback received yet.</p>}
+                  </section>
+                </>
               )}
             </div>
           </section>

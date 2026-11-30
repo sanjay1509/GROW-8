@@ -10,6 +10,7 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  UserRound,
   X,
 } from "lucide-react";
 
@@ -19,9 +20,11 @@ import { useCreatorWorkspace } from "../../context/CreatorWorkspaceContext";
 import {
   decideApplication,
   downloadApplicationResume,
+  getApplicantProfile,
 } from "../../services/applications";
 import type {
   Application as ApiApplication,
+  ApplicantProfileDetails,
   ApplicationStatus as ApiApplicationStatus,
 } from "../../services/applications";
 import { formatDate, friendlyError } from "../../services/creatorWorkspace";
@@ -71,6 +74,10 @@ export default function CreatorApplications() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ id: number; decision: "accepted" | "rejected" } | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [profileApplicationId, setProfileApplicationId] = useState<number | null>(null);
+  const [applicantProfile, setApplicantProfile] = useState<ApplicantProfileDetails | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
 
   const opportunityFilter = searchParams.get("opportunity") ?? "all";
 
@@ -135,6 +142,20 @@ export default function CreatorApplications() {
       await downloadApplicationResume(application.application_id);
     } catch (err) {
       setMessage({ kind: "error", text: friendlyError(err, "The resume could not be downloaded.") });
+    }
+  }
+
+  async function viewApplicantProfile(application: ApiApplication) {
+    setProfileApplicationId(application.application_id);
+    setApplicantProfile(null);
+    setProfileError("");
+    setProfileLoading(true);
+    try {
+      setApplicantProfile(await getApplicantProfile(application.application_id));
+    } catch (err) {
+      setProfileError(friendlyError(err, "The contributor profile could not be loaded."));
+    } finally {
+      setProfileLoading(false);
     }
   }
 
@@ -338,6 +359,16 @@ export default function CreatorApplications() {
                     {expanded ? "Hide details" : "View details"}
                   </button>
 
+                  <button
+                    type="button"
+                    className="capp-button"
+                    onClick={() => void viewApplicantProfile(application)}
+                    disabled={profileLoading && profileApplicationId === application.application_id}
+                  >
+                    <UserRound size={15} />
+                    {profileLoading && profileApplicationId === application.application_id ? "Loading profile…" : "View profile"}
+                  </button>
+
                   {applicant.has_resume && (
                     <button type="button" className="capp-button" onClick={() => void handleResume(application)}>
                       <Download size={15} /> Resume
@@ -391,6 +422,99 @@ export default function CreatorApplications() {
             );
           })}
         </ul>
+      )}
+
+      {profileApplicationId !== null && (
+        <div className="capp-profile-overlay" onClick={() => setProfileApplicationId(null)}>
+          <section
+            className="capp-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="capp-profile-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="capp-profile-header">
+              <div className="capp-profile-identity">
+                <span className="capp-profile-icon"><UserRound size={27} /></span>
+                <div>
+                  <span className="capp-profile-eyebrow">CONTRIBUTOR PROFILE</span>
+                  <h2 id="capp-profile-title">{applicantProfile?.profile.full_name || "Applicant profile"}</h2>
+                  <p>{applicantProfile?.profile.headline || "Contributor"}</p>
+                </div>
+              </div>
+              <button type="button" className="capp-profile-close" onClick={() => setProfileApplicationId(null)} aria-label="Close contributor profile">
+                <X size={20} />
+              </button>
+            </header>
+
+            <div className="capp-profile-body">
+              {profileLoading && <p className="capp-profile-state"><RefreshCw size={18} className="capp-spin" /> Loading contributor profile…</p>}
+              {profileError && <p className="capp-profile-error" role="alert">{profileError}</p>}
+              {applicantProfile && (
+                <>
+                  <section className="capp-profile-section">
+                    <h3>About</h3>
+                    {applicantProfile.profile.bio ? <p>{applicantProfile.profile.bio}</p> : <p className="capp-profile-muted">No bio added yet.</p>}
+                    <div className="capp-profile-facts">
+                      {applicantProfile.profile.email && <span>{applicantProfile.profile.email}</span>}
+                      {applicantProfile.profile.institution && <span>{applicantProfile.profile.institution}</span>}
+                      {applicantProfile.profile.city && <span>{applicantProfile.profile.city}</span>}
+                    </div>
+                  </section>
+
+                  <section className="capp-profile-section">
+                    <h3>Skills</h3>
+                    {applicantProfile.profile.skills.length ? (
+                      <div className="capp-profile-skills">
+                        {applicantProfile.profile.skills.map((skill) => (
+                          <span key={skill.code}>{skill.name}{skill.verified ? " · Verified" : ""}</span>
+                        ))}
+                      </div>
+                    ) : <p className="capp-profile-muted">No skills listed yet.</p>}
+                  </section>
+
+                  <section className="capp-profile-section">
+                    <h3>Verified experience</h3>
+                    <div className="capp-profile-stats">
+                      <div><strong>{applicantProfile.experience.verified_hours}</strong><span>Verified hours</span></div>
+                      <div><strong>{applicantProfile.experience.completed_opportunities}</strong><span>Completed opportunities</span></div>
+                      <div><strong>{applicantProfile.experience.organizations}</strong><span>Organizations</span></div>
+                    </div>
+                    {applicantProfile.experience.completed_work.length > 0 && (
+                      <ul className="capp-profile-work-list">
+                        {applicantProfile.experience.completed_work.map((work) => (
+                          <li key={work.submission_id}>
+                            <strong>{work.opportunity.title}</strong>
+                            <span>{work.organization.name} · {work.verified_hours} hours</span>
+                            {work.description && <p>{work.description}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  <section className="capp-profile-section">
+                    <h3>Feedback received</h3>
+                    {applicantProfile.feedback.length ? (
+                      <ul className="capp-profile-feedback-list">
+                        {applicantProfile.feedback.map((feedback) => (
+                          <li key={`${feedback.opportunity_title}-${feedback.created_at}-${feedback.author_name}`}>
+                            <div className="capp-profile-feedback-top">
+                              <strong>{feedback.opportunity_title}</strong>
+                              <span aria-label={`${feedback.rating} out of 5 stars`}>{"★".repeat(feedback.rating)}{"☆".repeat(5 - feedback.rating)}</span>
+                            </div>
+                            <span className="capp-profile-muted">From {feedback.author_name} · {formatDate(feedback.created_at)}</span>
+                            {feedback.comment && <p>{feedback.comment}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="capp-profile-muted">No approved feedback received yet.</p>}
+                  </section>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </>
   );

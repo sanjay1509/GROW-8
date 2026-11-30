@@ -96,6 +96,7 @@ Lifecycle: **pending** → accepted / rejected (creator, once) · pending or acc
 | GET | `/applications/mine` | contributor | Your applications, newest first. Same parameters plus `opportunity_id`. |
 | GET | `/applications/received` | creator | Applications to all your opportunities, newest first. Same parameters plus `opportunity_id` (one of yours; another's matches nothing). |
 | GET | `/applications/{id}` | the applicant or the owning creator | Anyone else → 404. |
+| GET | `/applications/{id}/applicant-profile` | owning creator | Applicant's profile, verified hours and completed work, plus approved feedback received. Anyone else → 404. |
 | POST | `/applications/{id}/decision` | owning creator | Body `{decision: "accepted" \| "rejected"}`. Pending only (409 `APPLICATION_NOT_PENDING`). Acceptance is refused at the accepted applicant limit (409 `APPLICANT_LIMIT_REACHED`); accepting the final place rejects all other pending applications and notifies their applicants. Allowed after the deadline and after closing, not after cancelling (409 `OPPORTUNITY_CANCELLED`). Emits `APPLICATION_DECIDED` for each resulting decision. |
 | POST | `/applications/{id}/withdraw` | the applicant | Pending or accepted only (409 `APPLICATION_NOT_ACTIVE`), and not once work is submitted (409 `WORK_ALREADY_SUBMITTED`). Frees the place. Emits `APPLICATION_WITHDRAWN` (the owning creator is notified). |
 
@@ -194,6 +195,12 @@ Contributors and admins get 403 `ROLE_FORBIDDEN`. An organization:
 
 - **No organization yet:** the first `PATCH` creates it if it sends both `name` and `organization_type`; otherwise 409 `ORGANIZATION_REQUIRED` (the same code `POST /opportunities` returns until then).
 - **Edits show on every one of your opportunities straight away**, past ones included, and in search by organization name. Notifications already sent keep the old name.
+
+### Organization profile for contributors
+
+| Method | Path | Who | Notes |
+| --- | --- | --- | --- |
+| GET | `/organizations/{organization_id}/profile` | contributor | Organization details, published-opportunity counts, and approved feedback received by the organization owner. Drafts are excluded. In-progress means at least one accepted application still needs approved work; completed means all accepted applications have approved work. Reported counts distinct opportunities with at least one report, without exposing reporters or report details. Feedback includes the author, opportunity, rating, comment and date; pending and rejected feedback is excluded. |
 
 ## Resumes
 

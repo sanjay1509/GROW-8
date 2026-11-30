@@ -8,6 +8,7 @@ import {
   CalendarDays,
   BriefcaseBusiness,
   Building2,
+  RefreshCw,
   X,
   SlidersHorizontal,
   ArrowUpDown,
@@ -29,6 +30,7 @@ import { ApiError, API_BASE_URL } from "../../services/api";
 import ReportOpportunity from "../../components/ReportOpportunity/ReportOpportunity";
 import { getMyReports } from "../../services/reports";
 import { getMyResume, RESUME_MAX_BYTES, type Resume } from "../../services/resume";
+import { getOrganizationProfile, type OrganizationProfile } from "../../services/organizations";
 
 import "./BrowseOpportunities.css";
 
@@ -153,6 +155,10 @@ export default function BrowseOpportunities() {
   // Details modal
   const [selectedOpportunity, setSelectedOpportunity] =
     useState<BrowseOpportunity | null>(null);
+  const [organizationProfile, setOrganizationProfile] = useState<OrganizationProfile | null>(null);
+  const [organizationProfileOpen, setOrganizationProfileOpen] = useState(false);
+  const [organizationProfileLoading, setOrganizationProfileLoading] = useState(false);
+  const [organizationProfileError, setOrganizationProfileError] = useState("");
 
   // ==================================================
   // CHECK AUTHENTICATION
@@ -651,6 +657,8 @@ export default function BrowseOpportunities() {
 
   function closeDetailsModal() {
     setSelectedOpportunity(null);
+    setOrganizationProfileOpen(false);
+    setOrganizationProfile(null);
     setApplicationError("");
     setApplicationMessage("");
     setDuplicateApplicationId(null);
@@ -662,6 +670,26 @@ export default function BrowseOpportunities() {
       const next = new URLSearchParams(searchParams);
       next.delete("opportunity_id");
       setSearchParams(next, { replace: true });
+    }
+  }
+
+  async function openOrganizationProfile(opportunity: BrowseOpportunity) {
+    if (!opportunity.organizationId) {
+      setOrganizationProfileError("Organization profile is unavailable for this opportunity.");
+      setOrganizationProfile(null);
+      setOrganizationProfileOpen(true);
+      return;
+    }
+    setOrganizationProfileOpen(true);
+    setOrganizationProfile(null);
+    setOrganizationProfileError("");
+    setOrganizationProfileLoading(true);
+    try {
+      setOrganizationProfile(await getOrganizationProfile(opportunity.organizationId));
+    } catch (err) {
+      setOrganizationProfileError(err instanceof Error ? err.message : "Could not load the organization profile.");
+    } finally {
+      setOrganizationProfileLoading(false);
     }
   }
 
@@ -1073,6 +1101,16 @@ export default function BrowseOpportunities() {
                 "Organization not specified"}
             </p>
 
+            {!authLoading && userRole === "contributor" && (
+              <button
+                type="button"
+                className="browse-organization-profile-button"
+                onClick={() => void openOrganizationProfile(selectedOpportunity)}
+              >
+                <Building2 size={16} /> View organization profile
+              </button>
+            )}
+
             <p className="browse-modal-description">
               {selectedOpportunity.description ||
                 "Contact the organization for more information about this opportunity."}
@@ -1139,13 +1177,7 @@ export default function BrowseOpportunities() {
                   <h3>Apply for this opportunity</h3>
 
                   {!isAuthenticated ? (
-                    <button
-                      type="button"
-                      className="browse-apply-button"
-                      onClick={() => navigate("/login")}
-                    >
-                      Sign In to Apply
-                    </button>
+                    <p className="browse-application-hint">Sign in to apply for this opportunity.</p>
                   ) : appliedIds.has(
                       selectedOpportunity.opportunity_id ??
                         selectedOpportunity.id
@@ -1159,25 +1191,10 @@ export default function BrowseOpportunities() {
                           "You have successfully applied for this opportunity."}
                       </p>
 
-                      <button
-                        type="button"
-                        className="browse-apply-button"
-                        disabled
-                      >
-                        Applied
-                      </button>
                     </>
                   ) : (
                     <>
-                      {!showApplicationForm ? (
-                        <button
-                          type="button"
-                          className="browse-apply-button"
-                          onClick={() => setShowApplicationForm(true)}
-                        >
-                          Apply Now
-                        </button>
-                      ) : (
+                      {showApplicationForm ? (
                       <div className="browse-application-form">
                       <p>Tell the organization a little about yourself.</p>
                       <label htmlFor="application-name">Full name</label>
@@ -1275,28 +1292,11 @@ export default function BrowseOpportunities() {
                         </p>
                       )}
 
-                      <button
-                        type="button"
-                        className="browse-apply-button"
-                        disabled={
-                          applyingId !== null ||
-                          !selectedOpportunity.id
-                        }
-                        onClick={() =>
-                          void handleApply(selectedOpportunity)
-                        }
-                      >
-                        {applyingId ===
-                        (selectedOpportunity.opportunity_id ??
-                          selectedOpportunity.id)
-                          ? "Submitting..."
-                          : "Apply Now"}
-                      </button>
                       <button type="button" className="browse-apply-button browse-apply-secondary" onClick={() => setShowApplicationForm(false)} disabled={applyingId !== null}>
                         Back
                       </button>
                       </div>
-                      )}
+                      ) : null}
                     </>
                   )}
                 </div>
@@ -1320,13 +1320,94 @@ export default function BrowseOpportunities() {
                 />
               )}
 
-            <button
-              type="button"
-              className="browse-modal-done"
-              onClick={closeDetailsModal}
-            >
-              Close Details
-            </button>
+            <footer className="browse-modal-footer">
+              {!authLoading && (userRole === "contributor" || !isAuthenticated) && (
+                !isAuthenticated ? (
+                  <button type="button" className="browse-apply-button" onClick={() => navigate("/login")}>
+                    Sign In to Apply
+                  </button>
+                ) : appliedIds.has(Number(selectedOpportunity.opportunity_id ?? selectedOpportunity.id)) ? (
+                  <button type="button" className="browse-apply-button" disabled>Applied</button>
+                ) : showApplicationForm ? (
+                  <button
+                    type="button"
+                    className="browse-apply-button"
+                    disabled={applyingId !== null || !selectedOpportunity.id}
+                    onClick={() => void handleApply(selectedOpportunity)}
+                  >
+                    {applyingId === Number(selectedOpportunity.opportunity_id ?? selectedOpportunity.id) ? "Submitting..." : "Submit application"}
+                  </button>
+                ) : (
+                  <button type="button" className="browse-apply-button" onClick={() => setShowApplicationForm(true)}>
+                    Apply Now
+                  </button>
+                )
+              )}
+              <button type="button" className="browse-modal-done" onClick={closeDetailsModal}>
+                Close Details
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {organizationProfileOpen && (
+        <div className="browse-org-profile-backdrop" onClick={() => setOrganizationProfileOpen(false)}>
+          <section
+            className="browse-org-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="browse-org-profile-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="browse-org-profile-header">
+              <span className="browse-org-profile-icon"><Building2 size={24} /></span>
+              <div>
+                <span>ORGANIZATION PROFILE</span>
+                <h2 id="browse-org-profile-title">{organizationProfile?.organization.name || "Organization"}</h2>
+                {organizationProfile?.organization.organization_type && (
+                  <p>{organizationProfile.organization.organization_type.replaceAll("_", " ")}</p>
+                )}
+              </div>
+              <button type="button" onClick={() => setOrganizationProfileOpen(false)} aria-label="Close organization profile">
+                <X size={19} />
+              </button>
+            </header>
+            <div className="browse-org-profile-body">
+              {organizationProfileLoading && <p className="browse-org-profile-state"><RefreshCw size={17} /> Loading organization profile…</p>}
+              {organizationProfileError && <p className="browse-org-profile-error" role="alert">{organizationProfileError}</p>}
+              {organizationProfile && (
+                <>
+                  {organizationProfile.organization.description && <p className="browse-org-profile-description">{organizationProfile.organization.description}</p>}
+                  {(organizationProfile.organization.city || organizationProfile.organization.website) && (
+                    <div className="browse-org-profile-facts">
+                      {organizationProfile.organization.city && <span>{organizationProfile.organization.city}</span>}
+                      {organizationProfile.organization.website && <a href={organizationProfile.organization.website} target="_blank" rel="noreferrer">Organization website</a>}
+                    </div>
+                  )}
+                  <div className="browse-org-profile-stats">
+                    <article><strong>{organizationProfile.counts.total_opportunities}</strong><span>Total opportunities</span></article>
+                    <article><strong>{organizationProfile.counts.in_progress_opportunities}</strong><span>In progress</span></article>
+                    <article><strong>{organizationProfile.counts.reported_opportunities}</strong><span>Reported</span></article>
+                    <article><strong>{organizationProfile.counts.completed_opportunities}</strong><span>Completed</span></article>
+                  </div>
+                  <section className="browse-org-profile-feedback">
+                    <h3>Feedback received</h3>
+                    {organizationProfile.feedback.length ? (
+                      <ul>
+                        {organizationProfile.feedback.map((feedback) => (
+                          <li key={`${feedback.author_name}-${feedback.opportunity_title}-${feedback.created_at}`}>
+                            <div><strong>{feedback.opportunity_title}</strong><span>{"★".repeat(feedback.rating)}{"☆".repeat(5 - feedback.rating)}</span></div>
+                            <small>From {feedback.author_name} · {formatDate(feedback.created_at)}</small>
+                            {feedback.comment && <p>{feedback.comment}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="browse-org-profile-no-feedback">No approved feedback received yet.</p>}
+                  </section>
+                </>
+              )}
+            </div>
           </section>
         </div>
       )}

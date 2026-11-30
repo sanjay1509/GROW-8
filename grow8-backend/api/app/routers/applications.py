@@ -16,8 +16,9 @@ from app.schemas.application import (
     ApplicationRead,
     ReceivedApplicationParams,
 )
+from app.schemas.applicant_profile import ApplicantProfileRead
 from app.schemas.common import Page
-from app.services import application_service
+from app.services import applicant_profile_service, application_service
 
 router = APIRouter(tags=["applications"])
 
@@ -122,6 +123,21 @@ def get_application(
 ) -> ApplicationRead:
     """Visible to the applicant and to the creator who owns the opportunity."""
     return application_service.get_visible(session, user, application_id)
+
+
+@router.get(
+    "/applications/{application_id}/applicant-profile",
+    response_model=ApplicantProfileRead,
+)
+def get_applicant_profile(
+    application_id: ApplicationId,
+    session: DbSession,
+    creator: CurrentCreator,
+) -> ApplicantProfileRead:
+    """Profile, verified experience and approved feedback for an applicant to your opportunity."""
+    return applicant_profile_service.get_for_application(
+        session, creator, application_id
+    )
 
 
 @router.post("/applications/{application_id}/decision", response_model=ApplicationRead)

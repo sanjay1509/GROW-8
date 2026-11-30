@@ -379,3 +379,222 @@
   color: inherit;
   font-weight: 700;
 }
+
+.capp-profile-overlay {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(18 31 53 / 55%);
+}
+
+.capp-profile-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(88vh, 900px);
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(12 29 58 / 25%);
+}
+
+.capp-profile-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 26px;
+  border-bottom: 1px solid #e9edf4;
+  background: #f8faff;
+}
+
+.capp-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.capp-profile-icon {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf1ff;
+  color: #155ce8;
+}
+
+.capp-profile-eyebrow {
+  color: #66748a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+
+.capp-profile-header h2 {
+  margin: 2px 0;
+  color: #172235;
+  font-size: 21px;
+}
+
+.capp-profile-header p {
+  margin: 0;
+  color: #66748a;
+}
+
+.capp-profile-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #dce3ee;
+  border-radius: 9px;
+  background: #fff;
+  color: #46546a;
+  cursor: pointer;
+}
+
+.capp-profile-body {
+  display: grid;
+  gap: 16px;
+  overflow: auto;
+  padding: 22px 26px 28px;
+}
+
+.capp-profile-section {
+  padding: 16px;
+  border: 1px solid #e6ebf2;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.capp-profile-section h3 {
+  margin: 0 0 10px;
+  color: #24324a;
+  font-size: 14px;
+}
+
+.capp-profile-section > p,
+.capp-profile-feedback-list p,
+.capp-profile-work-list p {
+  margin: 0;
+  color: #4a5568;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.capp-profile-muted {
+  color: #7c8799 !important;
+  font-size: 12px;
+}
+
+.capp-profile-facts,
+.capp-profile-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.capp-profile-facts span,
+.capp-profile-skills span {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #f1f5fb;
+  color: #46546a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.capp-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.capp-profile-stats div {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5f8fd;
+}
+
+.capp-profile-stats strong {
+  color: #155ce8;
+  font-size: 20px;
+}
+
+.capp-profile-stats span {
+  color: #66748a;
+  font-size: 11px;
+}
+
+.capp-profile-work-list,
+.capp-profile-feedback-list {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.capp-profile-work-list li,
+.capp-profile-feedback-list li {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f8faff;
+}
+
+.capp-profile-work-list li > span {
+  color: #66748a;
+  font-size: 12px;
+}
+
+.capp-profile-feedback-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.capp-profile-feedback-top span {
+  color: #cb8a12;
+  white-space: nowrap;
+}
+
+.capp-profile-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #55647b;
+}
+
+.capp-profile-error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: #fff0f0;
+  color: #a12b2b;
+}
+
+.capp-spin {
+  animation: capp-spin 1s linear infinite;
+}
+
+@keyframes capp-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 760px) {
+  .capp-profile-overlay { padding: 10px; }
+  .capp-profile-modal { max-height: 94vh; border-radius: 14px; }
+  .capp-profile-header,
+  .capp-profile-body { padding-right: 16px; padding-left: 16px; }
+  .capp-profile-stats { grid-template-columns: 1fr; }
+}

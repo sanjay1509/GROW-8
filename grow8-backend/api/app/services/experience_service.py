@@ -21,11 +21,20 @@ _CENTS = Decimal("0.01")
 
 
 def get_mine(session: Session, contributor: UserAccount) -> ExperienceRead:
-    totals = experience_repository.totals(session, contributor.user_id)
-    work = experience_repository.completed_work(session, contributor.user_id)
+    return _get_for_user(session, contributor.user_id)
+
+
+def get_for_creator(session: Session, contributor_id: int) -> ExperienceRead:
+    """Verified experience for a contributor whose application the creator owns."""
+    return _get_for_user(session, contributor_id)
+
+
+def _get_for_user(session: Session, contributor_id: int) -> ExperienceRead:
+    totals = experience_repository.totals(session, contributor_id)
+    work = experience_repository.completed_work(session, contributor_id)
     skills = [
         skill
-        for skill in user_repository.skills_of(session, contributor.user_id)
+        for skill in user_repository.skills_of(session, contributor_id)
         if skill.is_verified
     ]
     return ExperienceRead(

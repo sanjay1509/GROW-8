@@ -40,6 +40,7 @@ export interface ApiOpportunity {
 export interface Opportunity {
   id: number;
   opportunity_id?: number;
+  organizationId?: number;
   title: string;
   description: string;
   status?: "draft" | "open" | "closed" | "cancelled";
@@ -90,6 +91,7 @@ function mapOpportunity(item: ApiOpportunity): Opportunity {
     compensationType: item.compensation_type,
     compensationAmount: item.compensation_amount ?? null,
     organization: item.organization?.name ?? undefined,
+    organizationId: item.organization?.organization_id,
     skills: Array.isArray(item.skills) ? item.skills.map((skill) => skill.name) : [],
   };
 }
